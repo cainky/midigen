@@ -12,7 +12,7 @@ from .theory.roman import (
 )
 
 from .composition.chord import Chord, CHORD_TYPES
-from .composition.progression import ChordProgression
+from .composition.progression import ChordProgression, voice_lead, voice_leading_distance
 from .composition.arpeggio import Arpeggio, ArpeggioPattern
 from .composition.drums import DrumKit, Drum, GM1_DRUM_MAP
 from .composition.melody import Melody

@@ -33,7 +33,7 @@ Section Length Behavior:
       - Compiler truncates: I-IV (first 2 bars only)
 """
 
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 
 from midigen.api.midigen import MidiGen
 from midigen.api.song import Song
@@ -154,12 +154,16 @@ class MidiCompiler:
         self._instrument_tracks[name] = track_index
         return track_index
 
-    def compile(self) -> "MidiCompiler":
+    def compile(self, voice_leading: bool = True) -> "MidiCompiler":
         """
         Compile all instruments in the song.
 
         Processes each instrument defined in the song, generating
         MIDI events for all sections.
+
+        Args:
+            voice_leading: Re-voice each section's chords to minimise voice
+                movement (default True). False gives root-position chords.
 
         Returns:
             self for method chaining.
@@ -174,7 +178,7 @@ class MidiCompiler:
 
         # Then compile each instrument
         for instrument_name in self._song.instruments:
-            self._compile_instrument(instrument_name)
+            self._compile_instrument(instrument_name, voice_leading=voice_leading)
 
         self._compiled = True
         return self
@@ -183,7 +187,9 @@ class MidiCompiler:
         self,
         instrument_name: str,
         octave: int = 4,
-        duration: int = 480
+        duration: int = 480,
+        voice_leading: bool = True,
+        voice_range: Optional[Tuple[int, int]] = None,
     ) -> "MidiCompiler":
         """
         Compile a single instrument's part.
@@ -192,6 +198,10 @@ class MidiCompiler:
             instrument_name: The instrument to compile.
             octave: Base octave for chord voicing (default 4).
             duration: Duration per chord in ticks (default 480).
+            voice_leading: Re-voice each section's chords to minimise voice
+                movement (default True). False gives root-position chords.
+            voice_range: (low, high) MIDI bounds for voice leading; defaults to
+                ChordProgression.default_voice_range(octave).
 
         Returns:
             self for method chaining.
@@ -205,7 +215,10 @@ class MidiCompiler:
             else:
                 self.add_instrument(instrument_name)
 
-        self._compile_instrument(instrument_name, octave, duration)
+        self._compile_instrument(
+            instrument_name, octave, duration,
+            voice_leading=voice_leading, voice_range=voice_range,
+        )
         return self
 
     def _compile_instrument(
@@ -213,7 +226,9 @@ class MidiCompiler:
         instrument_name: str,
         octave: int = 4,
         duration: int = 480,
-        beats_per_bar: int = DEFAULT_BEATS_PER_BAR
+        beats_per_bar: int = DEFAULT_BEATS_PER_BAR,
+        voice_leading: bool = True,
+        voice_range: Optional[Tuple[int, int]] = None,
     ):
         """
         Internal method to compile an instrument's part.
@@ -227,6 +242,8 @@ class MidiCompiler:
             octave: Base octave for chord voicing.
             duration: Duration per chord in ticks.
             beats_per_bar: Number of beats per bar (default 4 for 4/4 time).
+            voice_leading: Voice-lead each section's progression (default True).
+            voice_range: (low, high) MIDI bounds for voice leading.
         """
         track_index = self._instrument_tracks[instrument_name]
         track = self._midigen.tracks[track_index]
@@ -239,7 +256,9 @@ class MidiCompiler:
                 progression_string=section.chord_progression,
                 octave=octave,
                 duration=duration,
-                time_per_chord=duration
+                time_per_chord=duration,
+                voice_leading=voice_leading,
+                voice_range=voice_range,
             )
 
             base_chords = progression.get_progression()
