@@ -2,8 +2,7 @@
 Unit tests for the native Roman numeral parser.
 
 Tests parsing of Roman numerals (I, ii, V7, vii°, etc.) and
-chord pitch generation to ensure compatibility with the original
-music21-based implementation.
+root-position chord pitch generation.
 """
 
 import unittest
@@ -220,29 +219,29 @@ class TestGetChordPitches(unittest.TestCase):
     def test_g_major_triad(self):
         """Test G major chord (V in C major)."""
         pitches = get_chord_pitches("C", "major", "V", octave=4)
-        # G4=67, B4=71, D4=62 (note: D wraps within octave 4)
-        self.assertEqual(pitches, [67, 71, 62])
+        # Root position: G4=67, B4=71, D5=74
+        self.assertEqual(pitches, [67, 71, 74])
 
     def test_a_minor_triad(self):
         """Test A minor chord (vi in C major)."""
         pitches = get_chord_pitches("C", "major", "vi", octave=4)
-        # A4=69, C4=60, E4=64 (note: C and E wrap within octave 4)
-        self.assertEqual(pitches, [69, 60, 64])
+        # Root position: A4=69, C5=72, E5=76
+        self.assertEqual(pitches, [69, 72, 76])
 
     def test_f_major_triad(self):
         """Test F major chord (IV in C major)."""
         pitches = get_chord_pitches("C", "major", "IV", octave=4)
-        # F4=65, A4=69, C4=60 (note: C wraps within octave 4)
-        self.assertEqual(pitches, [65, 69, 60])
+        # Root position: F4=65, A4=69, C5=72
+        self.assertEqual(pitches, [65, 69, 72])
 
     def test_classic_progression(self):
         """Test the classic I-V-vi-IV progression in C major."""
         progression = ["I", "V", "vi", "IV"]
         expected = [
             [60, 64, 67],  # C major: C, E, G
-            [67, 71, 62],  # G major: G, B, D
-            [69, 60, 64],  # A minor: A, C, E
-            [65, 69, 60],  # F major: F, A, C
+            [67, 71, 74],  # G major: G, B, D
+            [69, 72, 76],  # A minor: A, C, E
+            [65, 69, 72],  # F major: F, A, C
         ]
         for numeral, expected_pitches in zip(progression, expected):
             with self.subTest(numeral=numeral):
@@ -252,31 +251,20 @@ class TestGetChordPitches(unittest.TestCase):
     def test_dominant_seventh(self):
         """Test dominant seventh chord (V7)."""
         pitches = get_chord_pitches("C", "major", "V7", octave=4)
-        # G7: G, B, D, F = 67, 71, 62, 65
-        self.assertEqual(len(pitches), 4)
-        self.assertEqual(pitches[0], 67)  # G
-        self.assertEqual(pitches[1], 71)  # B
-        self.assertEqual(pitches[2], 62)  # D
-        self.assertEqual(pitches[3], 65)  # F
+        # G7: G4, B4, D5, F5
+        self.assertEqual(pitches, [67, 71, 74, 77])
 
     def test_minor_seventh(self):
         """Test minor seventh chord (ii7)."""
         pitches = get_chord_pitches("C", "major", "ii7", octave=4)
-        # Dm7: D, F, A, C = 62, 65, 69, 60
-        self.assertEqual(len(pitches), 4)
-        self.assertEqual(pitches[0], 62)  # D
-        self.assertEqual(pitches[1], 65)  # F
-        self.assertEqual(pitches[2], 69)  # A
-        self.assertEqual(pitches[3], 60)  # C
+        # Dm7: D4, F4, A4, C5
+        self.assertEqual(pitches, [62, 65, 69, 72])
 
     def test_diminished_chord(self):
         """Test diminished chord (vii°)."""
         pitches = get_chord_pitches("C", "major", "vii°", octave=4)
-        # B diminished: B, D, F = 71, 62, 65
-        self.assertEqual(len(pitches), 3)
-        self.assertEqual(pitches[0], 71)  # B
-        self.assertEqual(pitches[1], 62)  # D
-        self.assertEqual(pitches[2], 65)  # F
+        # B diminished: B4, D5, F5
+        self.assertEqual(pitches, [71, 74, 77])
 
     def test_different_octaves(self):
         """Test chord generation in different octaves."""
@@ -292,16 +280,15 @@ class TestGetChordPitches(unittest.TestCase):
         """Test chord generation in minor key."""
         # i chord in A minor (A minor triad)
         pitches = get_chord_pitches("A", "minor", "i", octave=4)
-        # A4=69, C5=72 -> wraps to 60, E5=76 -> wraps to 64
-        # Due to flat 3 in minor scale: A=69, C=60, E=64
-        self.assertEqual(pitches[0], 69)  # A
+        # A4, C5, E5
+        self.assertEqual(pitches, [69, 72, 76])
 
     def test_g_major_key(self):
         """Test chords in G major key."""
         # I in G major = G major triad
         pitches = get_chord_pitches("G", "major", "I", octave=4)
-        # G4=67, B4=71, D4=62
-        self.assertEqual(pitches, [67, 71, 62])
+        # G4, B4, D5
+        self.assertEqual(pitches, [67, 71, 74])
 
 
 class TestGetNoteNamesForPitches(unittest.TestCase):

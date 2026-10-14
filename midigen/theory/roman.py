@@ -463,46 +463,43 @@ def get_chord_pitches(
     octave: int = 4
 ) -> List[int]:
     """
-    Get MIDI pitches for a Roman numeral chord.
+    Get MIDI pitches for a Roman numeral chord in root position.
 
-    This replicates the behavior of the original music21-based implementation:
-    - All notes are forced to the specified octave (matching the original behavior
-      where note names are extracted without octave and looked up in the target octave)
-    - Note: Original code had a bug where accidentals were stripped. This implementation
-      preserves them for correctness, but the octave behavior matches.
+    The root is placed in the requested octave (by pitch class, so C is the
+    lowest and B the highest possible root), and every other chord tone is
+    stacked upward from it by the chord's intervals. The result is sorted
+    ascending with the root first, e.g. C major 'IV' at octave 4 ->
+    [65, 69, 72] (F4 A4 C5); A minor 'i' at octave 3 -> [57, 60, 64].
+
+    For smooth progressions use
+    midigen.composition.progression.voice_lead() on the results, or
+    ChordProgression.from_roman_numerals(..., voice_leading=True).
 
     Args:
-        key_name: Key name (e.g., 'C', 'G', 'F#')
-        key_mode: Key mode ('major' or 'minor')
-        numeral: Roman numeral (e.g., 'I', 'V7', 'vi')
-        octave: Base octave for the chord (default 4)
+        key_name: Key name (e.g., 'C', 'G', 'F#', 'Bb')
+        key_mode: 'major', 'minor', a church mode, or 'harmonic_minor' /
+            'melodic_minor' / 'natural_minor' (see get_root_pitch)
+        numeral: Roman numeral (e.g., 'I', 'V7', 'vi', 'Imaj9', 'IVsus4')
+        octave: Octave of the root, MIDI convention where C4 = 60 (default 4)
 
     Returns:
-        List of MIDI pitch numbers for the chord.
+        Ascending list of MIDI pitch numbers, root first.
+
+    Raises:
+        ValueError: On an unparseable numeral, unknown key/mode, or if any
+            chord tone falls outside MIDI range 0-127.
     """
     parsed = parse_roman_numeral(numeral)
-
-    # Get root pitch class (0-11)
     root_pitch_class = get_root_pitch(key_name, key_mode, parsed.degree, parsed.accidental)
 
-    # Get chord intervals
-    intervals = CHORD_INTERVALS.get(parsed.quality, [0, 4, 7])
-
-    # Build pitches - match original behavior where ALL notes are in the specified octave
-    # The original code extracts note names from music21 and looks them up in KEY_MAP
-    # at the specified octave, effectively forcing all notes to the same octave
-    # regardless of proper voice leading.
     # MIDI: C4 = 60, so octave N starts at (N+1)*12
-    base_midi = (octave + 1) * 12  # MIDI pitch for C in the octave
+    root = (octave + 1) * 12 + root_pitch_class
+    pitches = [root + interval for interval in parsed.intervals]
 
-    pitches = []
-    for interval in intervals:
-        # Calculate pitch class for this chord tone
-        pitch_class = (root_pitch_class + interval) % 12
-        # Force to the specified octave (matching original behavior)
-        pitch = base_midi + pitch_class
-        pitches.append(pitch)
-
+    if pitches[0] < 0 or pitches[-1] > 127:
+        raise ValueError(
+            f"Chord {numeral!r} at octave {octave} falls outside MIDI range 0-127: {pitches}"
+        )
     return pitches
 
 
