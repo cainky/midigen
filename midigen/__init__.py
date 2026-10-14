@@ -2,7 +2,14 @@ from .theory.note import Note, NOTE_ON, NOTE_OFF
 from .theory.key import Key, KEY_MAP, VALID_KEYS
 from .theory.scale import Scale
 from .theory.time_utils import TimeConverter
-from .theory.roman import parse_roman_numeral, get_chord_pitches
+from .theory.roman import (
+    parse_roman_numeral,
+    get_chord_pitches,
+    get_chord_intervals,
+    get_root_pitch,
+    ChordQuality,
+    MODE_SEMITONES,
+)
 
 from .composition.chord import Chord, CHORD_TYPES
 from .composition.progression import ChordProgression

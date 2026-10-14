@@ -7,13 +7,27 @@ providing a lightweight implementation for common chord progressions.
 Supports:
 - Major chords: I, II, III, IV, V, VI, VII
 - Minor chords: i, ii, iii, iv, v, vi, vii
-- Diminished: vii°, viio, dim
-- Seventh chords: V7, I7, ii7, etc.
-- Half-diminished: viiø7, viiø
+- Root accidentals: bVII, #IV (also ♭/♯)
+- Diminished: vii°, viio, viidim; diminished 7th: vii°7, viio7, viidim7
+- Half-diminished: viiø, viiø7
+- Augmented: V+, Vaug; augmented 7th: V+7, Vaug7; augmented major 7th: I+maj7
+- Sevenths: V7 (dominant), ii7 (minor), Imaj7 / IM7 / IΔ7 / IΔ (major),
+  imaj7 (minor-major)
+- Sixths: I6 (major 6th), ii6 (minor 6th) -- an added sixth, NOT a
+  figured-bass first inversion
+- Extensions: V9, Imaj9, ii9, V11, Imaj11, ii11, V13, Imaj13, ii13
+- Suspensions: Isus2, IVsus4, Vsus (= sus4), V7sus4, V7sus, V9sus4
+- Added tones: Iadd9, iiadd9, IVadd11, iadd11
+
+Anything else (alterations like V7b9, slash/secondary chords like V/V,
+figured-bass inversions like I64/V65) raises ValueError instead of being
+silently reduced to a triad.
+
+Key modes: major, minor, the seven church modes, natural/harmonic/melodic minor.
 """
 
 import re
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 from dataclasses import dataclass
 from enum import Enum
 
@@ -31,6 +45,28 @@ class ChordQuality(Enum):
     MINOR_7 = "minor_7"
     DIMINISHED_7 = "diminished_7"
     HALF_DIMINISHED_7 = "half_diminished_7"
+    MINOR_MAJOR_7 = "minor_major_7"
+    AUGMENTED_7 = "augmented_7"
+    AUGMENTED_MAJOR_7 = "augmented_major_7"
+    MAJOR_6 = "major_6"
+    MINOR_6 = "minor_6"
+    DOMINANT_9 = "dominant_9"
+    MAJOR_9 = "major_9"
+    MINOR_9 = "minor_9"
+    DOMINANT_11 = "dominant_11"
+    MAJOR_11 = "major_11"
+    MINOR_11 = "minor_11"
+    DOMINANT_13 = "dominant_13"
+    MAJOR_13 = "major_13"
+    MINOR_13 = "minor_13"
+    SUS2 = "sus2"
+    SUS4 = "sus4"
+    DOMINANT_7_SUS4 = "dominant_7_sus4"
+    DOMINANT_9_SUS4 = "dominant_9_sus4"
+    ADD9 = "add9"
+    MINOR_ADD9 = "minor_add9"
+    ADD11 = "add11"
+    MINOR_ADD11 = "minor_add11"
 
 
 # Semitones from root for each scale degree in major scale
@@ -120,7 +156,79 @@ CHORD_INTERVALS = {
     ChordQuality.MINOR_7: [0, 3, 7, 10],     # Root, m3, P5, m7
     ChordQuality.DIMINISHED_7: [0, 3, 6, 9], # Root, m3, d5, d7
     ChordQuality.HALF_DIMINISHED_7: [0, 3, 6, 10],  # Root, m3, d5, m7
+    ChordQuality.MINOR_MAJOR_7: [0, 3, 7, 11],
+    ChordQuality.AUGMENTED_7: [0, 4, 8, 10],
+    ChordQuality.AUGMENTED_MAJOR_7: [0, 4, 8, 11],
+    ChordQuality.MAJOR_6: [0, 4, 7, 9],
+    ChordQuality.MINOR_6: [0, 3, 7, 9],
+    ChordQuality.DOMINANT_9: [0, 4, 7, 10, 14],
+    ChordQuality.MAJOR_9: [0, 4, 7, 11, 14],
+    ChordQuality.MINOR_9: [0, 3, 7, 10, 14],
+    ChordQuality.DOMINANT_11: [0, 4, 7, 10, 14, 17],
+    ChordQuality.MAJOR_11: [0, 4, 7, 11, 14, 17],
+    ChordQuality.MINOR_11: [0, 3, 7, 10, 14, 17],
+    ChordQuality.DOMINANT_13: [0, 4, 7, 10, 14, 17, 21],
+    ChordQuality.MAJOR_13: [0, 4, 7, 11, 14, 17, 21],
+    ChordQuality.MINOR_13: [0, 3, 7, 10, 14, 17, 21],
+    ChordQuality.SUS2: [0, 2, 7],
+    ChordQuality.SUS4: [0, 5, 7],
+    ChordQuality.DOMINANT_7_SUS4: [0, 5, 7, 10],
+    ChordQuality.DOMINANT_9_SUS4: [0, 5, 7, 10, 14],
+    ChordQuality.ADD9: [0, 4, 7, 14],
+    ChordQuality.MINOR_ADD9: [0, 3, 7, 14],
+    ChordQuality.ADD11: [0, 4, 7, 17],
+    ChordQuality.MINOR_ADD11: [0, 3, 7, 17],
 }
+
+# ChordQuality -> key in midigen.composition.chord.CHORD_TYPES (where one exists).
+# Plain strings so the theory layer doesn't import the composition layer.
+CHORD_TYPE_NAMES: Dict[ChordQuality, str] = {
+    ChordQuality.MAJOR: "major_triad",
+    ChordQuality.MINOR: "minor_triad",
+    ChordQuality.DIMINISHED: "diminished",
+    ChordQuality.AUGMENTED: "augmented",
+    ChordQuality.DOMINANT_7: "dominant_seventh",
+    ChordQuality.MAJOR_7: "major_seventh",
+    ChordQuality.MINOR_7: "minor_seventh",
+    ChordQuality.DIMINISHED_7: "diminished_seventh",
+    ChordQuality.HALF_DIMINISHED_7: "half_diminished_seventh",
+    ChordQuality.AUGMENTED_7: "augmented_seventh",
+    ChordQuality.AUGMENTED_MAJOR_7: "augmented_major_seventh",
+    ChordQuality.MAJOR_6: "major_sixth",
+    ChordQuality.MINOR_6: "minor_sixth",
+    ChordQuality.DOMINANT_9: "dominant_ninth",
+    ChordQuality.MAJOR_9: "major_ninth",
+    ChordQuality.MINOR_9: "minor_ninth",
+    ChordQuality.DOMINANT_11: "dominant_eleventh",
+    ChordQuality.MAJOR_11: "major_eleventh",
+    ChordQuality.MINOR_11: "minor_eleventh",
+    ChordQuality.DOMINANT_13: "dominant_thirteenth",
+    ChordQuality.MAJOR_13: "major_thirteenth",
+    ChordQuality.MINOR_13: "minor_thirteenth",
+    ChordQuality.SUS2: "sus2",
+    ChordQuality.SUS4: "sus4",
+    ChordQuality.ADD9: "add9",
+    ChordQuality.MINOR_ADD9: "minor_add9",
+    ChordQuality.ADD11: "add11",
+}
+
+_QUALITY_BY_INTERVALS: Dict[Tuple[int, ...], ChordQuality] = {
+    tuple(ivs): q for q, ivs in CHORD_INTERVALS.items()
+}
+
+# Modifier grammar after the numeral, in this order (each part optional):
+#   quality symbol  ° | o | dim | ø | Ø | + | aug
+#   major-7 marker  maj | M | Δ | △
+#   extension       6 | 7 | 9 | 11 | 13
+#   suspension      sus | sus2 | sus4      (bare sus = sus4)
+#   added tone      add9 | add11
+_MODIFIER_RE = re.compile(
+    r"^(?P<qual>°|o|dim|ø|Ø|\+|aug)?"
+    r"(?P<maj>maj|M|Δ|△)?"
+    r"(?P<ext>13|11|9|7|6)?"
+    r"(?P<sus>sus[24]?)?"
+    r"(?P<add>add(?:9|11))?$"
+)
 
 # Note name to semitone offset from C
 NOTE_TO_SEMITONE = {
@@ -143,6 +251,16 @@ class ParsedRomanNumeral:
     is_uppercase: bool             # True if uppercase (originally major)
     accidental: str                # '', '#', or 'b' for root alteration
     original: str                  # Original string
+
+    @property
+    def intervals(self) -> Tuple[int, ...]:
+        """Semitone intervals above the root, ascending (e.g. (0, 4, 7, 10, 14) for V9)."""
+        return tuple(CHORD_INTERVALS[self.quality])
+
+    @property
+    def chord_type(self) -> Optional[str]:
+        """Matching key in midigen.composition.chord.CHORD_TYPES, or None if there isn't one."""
+        return CHORD_TYPE_NAMES.get(self.quality)
 
 
 def parse_roman_numeral(numeral: str) -> ParsedRomanNumeral:
@@ -209,50 +327,92 @@ def parse_roman_numeral(numeral: str) -> ParsedRomanNumeral:
 
 def _determine_quality(is_uppercase: bool, modifier: str, degree: int) -> ChordQuality:
     """
-    Determine chord quality from case and modifier.
+    Determine chord quality from numeral case and modifier.
 
     Args:
         is_uppercase: True if Roman numeral was uppercase
-        modifier: Modifier string (e.g., '7', '°', 'dim', 'maj7')
-        degree: Scale degree (1-7), used for default quality
+        modifier: Modifier after the numeral (e.g. '7', '°', 'maj9', 'sus4', 'add9')
+        degree: Scale degree (1-7). Unused; kept for signature compatibility.
 
     Returns:
         ChordQuality enum value.
+
+    Raises:
+        ValueError: If the modifier isn't recognised, or describes a chord with no
+            ChordQuality (alterations like 'b9'/'#11', '/V', figured bass '64').
     """
-    modifier = modifier.lower().strip()
+    raw = modifier
+    # Case-fold word tokens (MAJ7 -> maj7) but keep a bare 'M' (major-7 marker).
+    normalized = re.sub(
+        r"(?i)maj|dim|aug|sus|add", lambda m: m.group(0).lower(), modifier.strip()
+    )
+    match = _MODIFIER_RE.match(normalized)
+    if match is None:
+        raise ValueError(f"Unsupported chord modifier {raw!r}")
 
-    # Handle diminished symbols
-    if modifier in ('°', 'o', 'dim'):
-        return ChordQuality.DIMINISHED
+    qual = match.group("qual")
+    maj = match.group("maj")
+    ext = int(match.group("ext")) if match.group("ext") else None
+    sus = match.group("sus")
+    add = match.group("add")
 
-    # Handle diminished seventh (°7, o7, dim7)
-    if modifier in ('°7', 'o7', 'dim7'):
-        return ChordQuality.DIMINISHED_7
-
-    # Handle half-diminished (ø, ø7)
-    if modifier in ('ø', 'ø7', 'ø7'):
-        return ChordQuality.HALF_DIMINISHED_7
-
-    # Handle seventh chords
-    if '7' in modifier:
-        if 'maj7' in modifier or 'maj' in modifier:
-            return ChordQuality.MAJOR_7
-        elif is_uppercase:
-            # Uppercase + 7 = dominant 7 (e.g., V7)
-            return ChordQuality.DOMINANT_7
-        else:
-            # Lowercase + 7 = minor 7 (e.g., ii7)
-            return ChordQuality.MINOR_7
-
-    # Handle augmented
-    if modifier in ('+', 'aug'):
-        return ChordQuality.AUGMENTED
-
-    # Default: uppercase = major, lowercase = minor
-    if is_uppercase:
-        return ChordQuality.MAJOR
+    if qual in ("°", "o", "dim"):
+        third, fifth, seventh = 3, 6, 9
+    elif qual in ("ø", "Ø"):
+        third, fifth, seventh = 3, 6, 10
+        if ext is None and not maj:
+            ext = 7  # bare ø means half-diminished seventh
+    elif qual in ("+", "aug"):
+        third, fifth, seventh = 4, 8, 10
     else:
-        return ChordQuality.MINOR
+        third = 4 if is_uppercase else 3
+        fifth, seventh = 7, 10
+
+    if maj:
+        if ext is None and maj in ("Δ", "△"):
+            ext = 7
+        if ext not in (7, 9, 11, 13):
+            raise ValueError(
+                f"Unsupported chord modifier {raw!r}: major-7th marker needs 7/9/11/13"
+            )
+        seventh = 11
+
+    intervals = {0, third, fifth}
+    if ext == 6:
+        intervals.add(9)
+    elif ext is not None:
+        intervals.add(seventh)
+        if ext >= 9:
+            intervals.add(14)
+        if ext >= 11:
+            intervals.add(17)
+        if ext >= 13:
+            intervals.add(21)
+
+    if sus:
+        if qual:
+            raise ValueError(f"Unsupported chord modifier {raw!r}: sus with {qual}")
+        intervals.discard(third)
+        intervals.add(2 if sus == "sus2" else 5)
+
+    if add:
+        intervals.add(14 if add == "add9" else 17)
+
+    quality = _QUALITY_BY_INTERVALS.get(tuple(sorted(intervals)))
+    if quality is None:
+        raise ValueError(f"Unsupported chord modifier {raw!r}")
+    return quality
+
+
+def get_chord_intervals(numeral: str) -> Tuple[int, ...]:
+    """Semitone intervals above the root for a Roman numeral.
+
+    Example: 'V9' -> (0, 4, 7, 10, 14).
+
+    Raises:
+        ValueError: If the numeral can't be parsed.
+    """
+    return parse_roman_numeral(numeral).intervals
 
 
 def _key_pitch_class(key_name: str) -> int:

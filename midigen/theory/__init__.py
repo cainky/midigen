@@ -12,6 +12,8 @@ from midigen.theory.roman import (
     get_chord_pitches,
     get_note_names_for_pitches,
     CHORD_INTERVALS,
+    CHORD_TYPE_NAMES,
+    get_chord_intervals,
     MAJOR_SCALE_SEMITONES,
     MINOR_SCALE_SEMITONES,
     MODE_SEMITONES,
