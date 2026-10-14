@@ -44,3 +44,12 @@ class TestSectionValidation(unittest.TestCase):
         except ValueError as e:
             self.assertIn("I-xyz-IV", str(e))
             self.assertIn("xyz", str(e))
+
+    def test_extended_chords_accepted(self):
+        s = Section("Neo", 4, "ii9-V7sus4-Imaj9-IVadd9-vi11-V13-Isus2-I6")
+        self.assertEqual(s.chord_progression, "ii9-V7sus4-Imaj9-IVadd9-vi11-V13-Isus2-I6")
+
+    def test_unsupported_modifier_raises_instead_of_silent_triad(self):
+        for prog in ("I-V7b9-I", "I-V/V-V", "I-IV64-I", "Imaj7#11-IV"):
+            with self.subTest(prog=prog), self.assertRaises(ValueError):
+                Section("Bad", 4, prog)
