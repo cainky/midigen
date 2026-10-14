@@ -13,9 +13,11 @@ Supports:
 """
 
 import re
-from typing import List
+from typing import Dict, List
 from dataclasses import dataclass
 from enum import Enum
+
+from midigen.theory.scale import Scale
 
 
 class ChordQuality(Enum):
@@ -54,6 +56,58 @@ MINOR_SCALE_SEMITONES = {
     6: 8,   # VI (F in A minor) - flat 6
     7: 10,  # VII (G in A minor) - flat 7
 }
+
+
+def _steps_to_degree_semitones(steps: List[int]) -> Dict[int, int]:
+    """Turn a 7-step interval pattern into {degree: semitones from tonic}."""
+    out = {1: 0}
+    acc = 0
+    for degree, step in enumerate(steps[:6], start=2):
+        acc += step
+        out[degree] = acc
+    return out
+
+
+# Scale-degree semitone tables for every supported key mode.
+MODE_SEMITONES: Dict[str, Dict[int, int]] = {
+    "major": _steps_to_degree_semitones(Scale.MAJOR_INTERVALS),
+    "ionian": _steps_to_degree_semitones(Scale.IONIAN_INTERVALS),
+    "dorian": _steps_to_degree_semitones(Scale.DORIAN_INTERVALS),
+    "phrygian": _steps_to_degree_semitones(Scale.PHRYGIAN_INTERVALS),
+    "lydian": _steps_to_degree_semitones(Scale.LYDIAN_INTERVALS),
+    "mixolydian": _steps_to_degree_semitones(Scale.MIXOLYDIAN_INTERVALS),
+    "minor": _steps_to_degree_semitones(Scale.MINOR_INTERVALS),
+    "natural_minor": _steps_to_degree_semitones(Scale.MINOR_INTERVALS),
+    "aeolian": _steps_to_degree_semitones(Scale.AEOLIAN_INTERVALS),
+    "locrian": _steps_to_degree_semitones(Scale.LOCRIAN_INTERVALS),
+    "harmonic_minor": _steps_to_degree_semitones(Scale.HARMONIC_MINOR_INTERVALS),
+    "melodic_minor": _steps_to_degree_semitones(Scale.MELODIC_MINOR_INTERVALS),
+}
+
+
+def normalize_mode(key_mode: str) -> str:
+    """Normalise a mode name ('Harmonic Minor' -> 'harmonic_minor').
+
+    Raises:
+        ValueError: If the mode is not one of MODE_SEMITONES.
+    """
+    if not isinstance(key_mode, str):
+        raise ValueError(f"Key mode must be a string, got {key_mode!r}")
+    name = re.sub(r"[\s\-]+", "_", key_mode.strip().lower())
+    if name not in MODE_SEMITONES:
+        raise ValueError(
+            f"Unknown key mode {key_mode!r}. Supported: {', '.join(sorted(MODE_SEMITONES))}"
+        )
+    return name
+
+
+def get_mode_semitones(key_mode: str) -> Dict[int, int]:
+    """Return {scale degree (1-7): semitones above the tonic} for a key mode.
+
+    Raises:
+        ValueError: If the mode is unknown.
+    """
+    return dict(MODE_SEMITONES[normalize_mode(key_mode)])
 
 # Chord intervals (semitones from root)
 CHORD_INTERVALS = {
@@ -201,41 +255,45 @@ def _determine_quality(is_uppercase: bool, modifier: str, degree: int) -> ChordQ
         return ChordQuality.MINOR
 
 
+def _key_pitch_class(key_name: str) -> int:
+    """Pitch class (0-11) of a key name like 'C', 'F#', 'Bb'. Raises ValueError if invalid."""
+    if not isinstance(key_name, str) or not key_name.strip():
+        raise ValueError(f"Invalid key name: {key_name!r}")
+    name = key_name.strip()
+    letter = name[0].upper()
+    accidental = name[1:]
+    if letter not in NOTE_TO_SEMITONE or accidental not in ACCIDENTAL_ADJUSTMENT:
+        raise ValueError(f"Invalid key name: {key_name!r}")
+    return (NOTE_TO_SEMITONE[letter] + ACCIDENTAL_ADJUSTMENT[accidental]) % 12
+
+
 def get_root_pitch(key_name: str, key_mode: str, degree: int, accidental: str = '') -> int:
     """
-    Get the MIDI pitch of the root note for a scale degree.
+    Get the pitch class of the root note for a scale degree.
 
     Args:
         key_name: Key name (e.g., 'C', 'F#', 'Bb')
-        key_mode: Key mode ('major' or 'minor')
+        key_mode: 'major', 'minor', any church mode ('ionian', 'dorian',
+            'phrygian', 'lydian', 'mixolydian', 'aeolian', 'locrian'),
+            'natural_minor', 'harmonic_minor' or 'melodic_minor'
+            (case-insensitive; spaces/hyphens are treated as underscores).
         degree: Scale degree (1-7)
         accidental: Optional accidental ('#' or 'b') to apply to root
 
     Returns:
-        MIDI pitch number for the root (in octave 0, add 12*octave for desired octave).
+        Pitch class 0-11 of the root (add 12*(octave+1) for a MIDI pitch).
+
+    Raises:
+        ValueError: On an unknown key name, key mode or degree.
     """
-    # Get base pitch of key
-    key_letter = key_name[0].upper()
-    key_accidental = key_name[1:] if len(key_name) > 1 else ''
+    base_pitch = _key_pitch_class(key_name)
+    scale_semitones = MODE_SEMITONES[normalize_mode(key_mode)]
+    if degree not in scale_semitones:
+        raise ValueError(f"Scale degree must be 1-7, got {degree!r}")
+    if accidental not in ACCIDENTAL_ADJUSTMENT:
+        raise ValueError(f"Invalid accidental: {accidental!r}")
 
-    base_pitch = NOTE_TO_SEMITONE.get(key_letter, 0)
-    base_pitch += ACCIDENTAL_ADJUSTMENT.get(key_accidental, 0)
-
-    # Get semitones for degree based on mode
-    if key_mode.lower() == 'minor':
-        scale_semitones = MINOR_SCALE_SEMITONES
-    else:
-        scale_semitones = MAJOR_SCALE_SEMITONES
-
-    degree_semitones = scale_semitones.get(degree, 0)
-
-    # Apply accidental to root
-    accidental_adjustment = ACCIDENTAL_ADJUSTMENT.get(accidental, 0)
-
-    # Calculate root pitch (mod 12 to get pitch class)
-    root_pitch = (base_pitch + degree_semitones + accidental_adjustment) % 12
-
-    return root_pitch
+    return (base_pitch + scale_semitones[degree] + ACCIDENTAL_ADJUSTMENT[accidental]) % 12
 
 
 def get_chord_pitches(

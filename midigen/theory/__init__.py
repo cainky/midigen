@@ -14,4 +14,7 @@ from midigen.theory.roman import (
     CHORD_INTERVALS,
     MAJOR_SCALE_SEMITONES,
     MINOR_SCALE_SEMITONES,
+    MODE_SEMITONES,
+    get_mode_semitones,
+    normalize_mode,
 )
