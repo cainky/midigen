@@ -44,7 +44,7 @@ MidiCompiler(song).compile().save("my_song.mid")
 ## Features
 
 - **Song structure** - Compose with `Song` and `Section` objects using familiar concepts like verses and choruses
-- **Chord progressions** - Roman numeral notation (e.g., "I-IV-V-I") with automatic voice leading
+- **Chord progressions** - Roman numeral notation (e.g., "I-IV-V-I", "ii9-V7sus4-Imaj9") in any major/minor key or mode, with automatic voice leading (minimal total voice movement within a register) in `MidiCompiler` and opt-in via `voice_leading=True` / `voice_lead()`
 - **14 scale types** - Major, minor (natural/harmonic/melodic), pentatonic, blues, whole tone, chromatic, and all seven modes
 - **22 chord types** - Triads, suspended, seventh, ninth, eleventh, thirteenth, augmented, and diminished voicings
 - **Melody generation** - From note names, scale degrees, or random walk algorithm
@@ -54,6 +54,41 @@ MidiCompiler(song).compile().save("my_song.mid")
 - **Time utilities** - Convert between musical time (measures, beats) and MIDI ticks
 
 ## Examples
+
+### Chord Progressions
+
+```python
+from midigen import ChordProgression, Key, get_chord_pitches, voice_lead
+
+# Root-position pitches, stacked up from the root in the given octave (C4 = 60)
+get_chord_pitches("C", "major", "IV")          # [65, 69, 72]  F4 A4 C5
+get_chord_pitches("A", "minor", "i", octave=3) # [57, 60, 64]  A3 C4 E4
+get_chord_pitches("C", "major", "V9")          # [67, 71, 74, 77, 81]
+
+# Modes: major, minor, ionian, dorian, phrygian, lydian, mixolydian,
+# aeolian, locrian, natural_minor, harmonic_minor, melodic_minor
+get_chord_pitches("D", "dorian", "IV")         # [67, 71, 74]  G major
+
+# Voice leading: pick inversions/octaves minimising total movement in a range
+chords = [get_chord_pitches("C", "major", n) for n in ["I", "V", "vi", "IV"]]
+voice_lead(chords, low=55, high=79)
+# [[60, 64, 67], [59, 62, 67], [60, 64, 69], [60, 65, 69]]
+
+# Same thing on a ChordProgression (root position unless voice_leading=True)
+prog = ChordProgression.from_roman_numerals(
+    Key("C", "major"), "ii7-V7-Imaj7", time_per_chord=480, voice_leading=True
+)
+```
+
+Supported chord symbols: triads (`I`, `ii`, `vii°`, `V+`), sevenths (`V7`, `ii7`,
+`Imaj7`/`IM7`/`IΔ`, `imaj7`, `vii°7`, `viiø7`, `V+7`), sixths (`I6`, `ii6` — added
+sixth, not figured-bass inversion), extensions (`V9`, `Imaj9`, `ii11`, `V13`, ...),
+suspensions (`Isus2`, `IVsus4`, `V7sus4`, `V9sus4`), added tones (`Iadd9`,
+`iiadd9`, `IVadd11`), and root accidentals (`bVII`, `#iv°`). Anything else
+(`V7b9`, `V/V`, `I64`) raises `ValueError`.
+
+`MidiCompiler` voice-leads each section by default; pass `voice_leading=False` to
+`compile()` / `compile_instrument()` for root-position chords.
 
 ### Melodies
 
