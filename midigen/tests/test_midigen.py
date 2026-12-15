@@ -1,4 +1,5 @@
 import os
+from io import BytesIO
 from midigen.api.midigen import MidiGen
 from midigen.theory.note import Note
 from mido import MidiFile
@@ -75,10 +76,13 @@ class TestMidigen(unittest.TestCase):
         self.note = Note(pitch=60, velocity=64, duration=480, time=0)
         track = self.midi_gen.get_active_track()
         track.add_note(self.note)
+        expected_bytes = self.midi_gen.to_bytes()
         # Save the MIDI file with custom output directory
         filepath = self.midi_gen.save("test.mid", output_dir=self.output_dir)
         self.assertTrue(os.path.exists(filepath), "MIDI file was not created.")
         self.assertEqual(filepath, self.filename)
+        with open(filepath, "rb") as saved_file:
+            self.assertEqual(saved_file.read(), expected_bytes)
 
         # Load the saved MIDI file to check the messages
         midi_file = MidiFile(filepath)
@@ -110,6 +114,30 @@ class TestMidigen(unittest.TestCase):
                 self.note.duration,
                 "The duration of the note does not match the expected value.",
             )
+
+    def test_to_bytes_round_trips_note_timing_and_metadata(self):
+        self.midi_gen.set_tempo(90)
+        self.midi_gen.get_active_track().add_note(
+            Note(pitch=60, velocity=64, duration=480, time=120)
+        )
+
+        data = self.midi_gen.to_bytes()
+        midi_file = MidiFile(file=BytesIO(data))
+        messages = list(midi_file.tracks[0])
+        absolute_ticks = []
+        current_tick = 0
+        for message in messages:
+            current_tick += message.time
+            absolute_ticks.append((message, current_tick))
+
+        self.assertEqual(data, self.midi_gen.to_bytes())
+        self.assertTrue(data.startswith(b"MThd"))
+        self.assertTrue(any(message.type == "set_tempo" and message.tempo == bpm2tempo(90)
+                            for message, _ in absolute_ticks))
+        note_on = next(tick for message, tick in absolute_ticks if message.type == "note_on")
+        note_off = next(tick for message, tick in absolute_ticks if message.type == "note_off")
+        self.assertEqual(note_on, 120)
+        self.assertEqual(note_off - note_on, 480)
 
     def test_invalid_tempo(self):
         with self.assertRaises(ValueError):

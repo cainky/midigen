@@ -120,8 +120,7 @@ class MidiCompiler:
                 f"Cannot add instrument '{name}': {e}"
             ) from e
 
-        track_index = len(self._midigen.tracks)
-        self._midigen.add_track()
+        track_index = self._track_for_channel(channel)
 
         self._midigen.set_active_track(track_index)
         track = self._midigen.get_active_track()
@@ -146,12 +145,23 @@ class MidiCompiler:
             return self._instrument_tracks[name]
 
         channel = self._channel_pool.allocate_drums()
-
-        track_index = len(self._midigen.tracks)
-        self._midigen.add_track()
+        track_index = self._track_for_channel(channel)
 
         self._midigen.set_active_track(track_index)
         self._instrument_tracks[name] = track_index
+        return track_index
+
+    def _track_for_channel(self, channel: int) -> int:
+        """Reuse MidiGen's initial track for the first part when channel-safe."""
+        if not self._instrument_tracks and self._midigen.tracks:
+            track = self._midigen.tracks[0]
+            has_channel_events = any(not message.is_meta for message in track.get_track())
+            if track.channel == channel or (not track.notes and not has_channel_events):
+                track.set_channel(channel)
+                return 0
+
+        track_index = len(self._midigen.tracks)
+        self._midigen.add_track(channel=channel)
         return track_index
 
     def compile(self, voice_leading: bool = True) -> "MidiCompiler":
@@ -247,6 +257,10 @@ class MidiCompiler:
         """
         track_index = self._instrument_tracks[instrument_name]
         track = self._midigen.tracks[track_index]
+        if track.channel == 9:
+            # DrumKit events are authored directly on this track; chord
+            # progressions belong on pitched instruments, not GM percussion.
+            return
         current_time = 0
 
         for section in self._song.sections:
@@ -270,8 +284,6 @@ class MidiCompiler:
             target_duration = section.length * ticks_per_bar
 
             # Calculate how much music the base progression provides
-            progression_duration = len(base_chords) * duration
-
             # Generate chords to fill the target duration (loop or truncate)
             section_chords = self._fill_section(
                 base_chords, target_duration, duration, current_time, octave
@@ -350,6 +362,12 @@ class MidiCompiler:
             self.compile()
 
         return self._midigen.save(filename, output_dir)
+
+    def to_bytes(self) -> bytes:
+        """Compile the song if needed and return its Standard MIDI File bytes."""
+        if not self._compiled:
+            self.compile()
+        return self._midigen.to_bytes()
 
     def get_track(self, instrument_name: str):
         """

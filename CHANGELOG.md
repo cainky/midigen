@@ -2,10 +2,19 @@
 
 ## Unreleased
 
+### Added
+- `MidiGen.to_bytes()` and `MidiCompiler.to_bytes()` compile and return a
+  Standard MIDI File as bytes, without requiring callers to create a temporary
+  file. `save()` uses the same in-memory serializer.
+- `MidiGen.add_track(channel=...)` creates a track on a selected MIDI channel.
+
 ### Fixed
 - MIDI track compilation now sends note-off before a same-tick reattack, so
   touching notes of the same pitch remain distinct in DAWs and other players.
   Zero-duration notes retain their own note-on-before-note-off ordering.
+- The high-level compiler now reuses its initial track instead of exporting an
+  empty extra track. Drum tracks use General MIDI channel 10, and chord
+  progressions are no longer written as percussion notes.
 
 ## 1.2.0
 

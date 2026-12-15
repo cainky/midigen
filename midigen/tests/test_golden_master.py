@@ -12,7 +12,6 @@ To update golden files after verified-correct changes:
 import os
 import hashlib
 import unittest
-from io import BytesIO
 from pathlib import Path
 
 from midigen import MidiGen, Song, Section, Key, Note, Chord, MidiCompiler
@@ -22,17 +21,8 @@ GOLDEN_DIR = Path(__file__).parent / "golden_files"
 
 
 def get_midi_bytes(midi_gen: MidiGen) -> bytes:
-    """Extract MIDI file bytes without saving to disk."""
-    buffer = BytesIO()
-
-    # Clear and compile all tracks
-    midi_gen.midi_file.tracks.clear()
-    for track in midi_gen.tracks:
-        compiled_track = track.compile()
-        midi_gen.midi_file.tracks.append(compiled_track)
-
-    midi_gen.midi_file.save(file=buffer)
-    return buffer.getvalue()
+    """Extract MIDI file bytes through the public in-memory API."""
+    return midi_gen.to_bytes()
 
 
 def hash_bytes(data: bytes) -> str:

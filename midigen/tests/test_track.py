@@ -19,18 +19,23 @@ class TestTrack(unittest.TestCase):
         # Notes are stored internally and compiled to MIDI messages
         self.assertEqual(len(self.track.notes), 1, "Should have one note stored")
 
-        # Verify the note appears in compiled output
         compiled = self.track.compile()
         note_on_msgs = [
             msg
             for msg in compiled
             if msg.type == "note_on" and msg.note == new_note.pitch
         ]
-
         self.assertEqual(len(note_on_msgs), 1, "Should have one note_on message")
-        self.assertEqual(
-            note_on_msgs[0].velocity, new_note.velocity, "Velocity should match"
-        )
+        self.assertEqual(note_on_msgs[0].velocity, new_note.velocity)
+
+    def test_set_channel_validates_and_changes_note_event_channel(self):
+        self.track.set_channel(9)
+        self.track.add_note(Note(KEY_MAP["C4"], 64, 120, 0))
+        note_on = next(message for message in self.track.compile() if message.type == "note_on")
+        self.assertEqual(note_on.channel, 9)
+
+        with self.assertRaises(ValueError):
+            self.track.set_channel(16)
 
     def test_add_chord(self):
         new_note = Note(KEY_MAP["C4"], velocity=64, duration=120, time=0)

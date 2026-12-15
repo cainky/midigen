@@ -90,6 +90,27 @@ suspensions (`Isus2`, `IVsus4`, `V7sus4`, `V9sus4`), added tones (`Iadd9`,
 `MidiCompiler` voice-leads each section by default; pass `voice_leading=False` to
 `compile()` / `compile_instrument()` for root-position chords.
 
+### In-Memory MIDI Export
+
+Use `to_bytes()` when returning MIDI from a web service or passing it to another
+library. It returns a complete Standard MIDI File and does not create a temporary
+file:
+
+```python
+song = Song(key=Key("A", "minor"), tempo=92)
+song.add_section(Section("Chorus", 4, "i-VI-III-VII"))
+song.add_instrument("Acoustic Grand Piano")
+
+midi_bytes = MidiCompiler(song).to_bytes()
+```
+
+`MidiGen.to_bytes()` is also available for low-level tracks. Both methods use the
+same serializer as `save()`.
+
+For percussion, `compiler.add_drums()` creates a General MIDI channel 10 track;
+add `DrumKit` events through `compiler.get_track("Drums").add_drum_kit(kit)`.
+Pitched chord progressions are not written to the percussion track.
+
 ### Melodies
 
 ```python

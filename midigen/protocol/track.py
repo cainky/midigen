@@ -52,6 +52,12 @@ class Track:
         """The MIDI channel for this track."""
         return self._channel
 
+    def set_channel(self, channel: int) -> None:
+        """Set the MIDI channel used when compiling this track's note events."""
+        if not isinstance(channel, int) or not 0 <= channel <= 15:
+            raise ValueError(f"Channel must be an integer between 0 and 15, got {channel}")
+        self._channel = channel
+
     def get_notes(self) -> List[Note]:
         return self.notes
 

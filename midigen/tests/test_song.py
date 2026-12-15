@@ -6,7 +6,9 @@ with the legacy Song API.
 """
 
 import unittest
-from midigen import Song, Section, Key, MidiCompiler
+from io import BytesIO
+from mido import MidiFile
+from midigen import Song, Section, Key, MidiCompiler, DrumKit
 from midigen.protocol.channel_pool import ChannelExhaustedError
 from midigen.protocol.instruments import INSTRUMENT_MAP
 
@@ -91,6 +93,61 @@ class TestMidiCompiler(unittest.TestCase):
         # 4 bars * 4 beats = 16 chords (I-V-vi-IV loops 4 times)
         # 16 chords * 3 notes per chord = 48 notes
         self.assertEqual(len(track.notes), 48)
+
+    def test_to_bytes_compiles_song_without_explicit_compile(self):
+        song = Song(key=Key("C", "major"), tempo=96)
+        song.add_section(Section(name="Verse", length=1, chord_progression="I"))
+        song.add_instrument("Acoustic Grand Piano")
+
+        midi_file = MidiFile(file=BytesIO(MidiCompiler(song).to_bytes()))
+
+        self.assertEqual(len(midi_file.tracks), 1)
+        self.assertTrue(any(message.type == "note_on" for message in midi_file.tracks[0]))
+        self.assertTrue(any(
+            message.type == "set_tempo" and message.tempo == 625000
+            for message in midi_file.tracks[0]
+        ))
+
+    def test_to_bytes_has_one_populated_track_per_instrument(self):
+        song = Song(key=Key("G", "major"), tempo=100)
+        song.add_section(Section(name="Verse", length=1, chord_progression="I"))
+        song.add_instrument("Acoustic Grand Piano")
+        song.add_instrument("Acoustic Bass")
+
+        midi_file = MidiFile(file=BytesIO(MidiCompiler(song).to_bytes()))
+
+        self.assertEqual(len(midi_file.tracks), 2)
+        self.assertEqual(
+            {message.channel for track in midi_file.tracks for message in track
+             if message.type == "note_on" and message.velocity > 0},
+            {0, 1},
+        )
+        self.assertTrue(all(any(
+            message.type == "note_on" and message.velocity > 0
+            for message in track
+        ) for track in midi_file.tracks))
+
+    def test_to_bytes_exports_only_gm_channel_10_drum_notes(self):
+        song = Song(key=Key("C", "major"), tempo=96)
+        song.add_section(Section(name="Verse", length=1, chord_progression="I"))
+        song.add_drums()
+        compiler = MidiCompiler(song)
+        drum_track = compiler.get_track("Drums")
+        if drum_track is None:
+            compiler.add_drums()
+            drum_track = compiler.get_track("Drums")
+        kit = DrumKit()
+        kit.add_drum("Bass Drum 1", time=0)
+        drum_track.add_drum_kit(kit)
+
+        midi_file = MidiFile(file=BytesIO(compiler.to_bytes()))
+        notes = [
+            message for message in midi_file.tracks[0]
+            if message.type == "note_on" and message.velocity > 0
+        ]
+
+        self.assertEqual(len(midi_file.tracks), 1)
+        self.assertEqual([(message.note, message.channel) for message in notes], [(36, 9)])
 
     def test_compile_multi_instrument(self):
         """Test compiling with multiple instruments."""

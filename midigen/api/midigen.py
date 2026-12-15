@@ -1,4 +1,5 @@
 from typing import Tuple
+from io import BytesIO
 import os
 from mido import MidiFile
 from midigen.theory.key import Key
@@ -43,13 +44,14 @@ class MidiGen(MidiFile):
         return f"Track: {self.tracks}\nTempo: {self.tempo}\n \
             Time Signature: {self.time_signature}\nKey Signature: {self.key_signature}"
 
-    def add_track(self):
+    def add_track(self, channel: int = 0):
         """
         Add a new track to the MIDI composition and sets it as the active track.
 
+        :param channel: MIDI channel for this track (0-15).
         :return: The newly created Track instance.
         """
-        new_track = Track()
+        new_track = Track(channel=channel)
         new_track.apply_global_settings(
             self.tempo, self.time_signature, self.key_signature
         )
@@ -165,6 +167,23 @@ class MidiGen(MidiFile):
         key = Key(key_name, mode)
         self.set_key_signature(key)
 
+    def to_bytes(self) -> bytes:
+        """Compile the current tracks into a Standard MIDI File in memory.
+
+        This is useful for web responses and other callers that should not need
+        to create a temporary file just to deliver MIDI data.
+
+        Returns:
+            The complete MIDI file as bytes.
+        """
+        self.midi_file.tracks.clear()
+        for track in self.tracks:
+            self.midi_file.tracks.append(track.compile())
+
+        buffer = BytesIO()
+        self.midi_file.save(file=buffer)
+        return buffer.getvalue()
+
     def save(self, filename: str, output_dir: str = None) -> str:
         """
         Compile all tracks and save the MIDI file to the specified path.
@@ -186,11 +205,7 @@ class MidiGen(MidiFile):
             >>> midi.save("song.mid", "output/music")  # Saves to output/music/
             >>> midi.save("song.mid", "/absolute/path")  # Saves to absolute path
         """
-        self.midi_file.tracks.clear()
-        for track in self.tracks:
-            # Use compile() for proper delta-time MIDI output
-            compiled_track = track.compile()
-            self.midi_file.tracks.append(compiled_track)
+        midi_bytes = self.to_bytes()
 
         # Determine output directory
         if output_dir is None:
@@ -203,7 +218,8 @@ class MidiGen(MidiFile):
 
         filepath = os.path.join(output_dir, filename)
         try:
-            self.midi_file.save(filename=filepath)
+            with open(filepath, "wb") as midi_file:
+                midi_file.write(midi_bytes)
             return filepath
         except FileNotFoundError:
             raise ValueError(
