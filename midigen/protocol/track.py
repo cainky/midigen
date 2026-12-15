@@ -8,6 +8,7 @@ from typing import Any, List, Tuple, TYPE_CHECKING
 
 from midigen.theory.key import Key
 from midigen.theory.note import Note
+from midigen.protocol.tempo import validate_tempo
 
 if TYPE_CHECKING:
     from midigen.composition.chord import Chord
@@ -114,7 +115,7 @@ class Track:
 
     def apply_global_settings(self, tempo, time_signature, key_signature):
         """Apply tempo, time signature, and key signature metadata to the track."""
-        self._track.append(MetaMessage("set_tempo", tempo=bpm2tempo(tempo)))
+        self._track.append(MetaMessage("set_tempo", tempo=bpm2tempo(validate_tempo(tempo))))
         self._track.append(
             MetaMessage(
                 "time_signature",
@@ -399,20 +400,17 @@ class Track:
         # floor(x + 0.5) rather than round(), which sends ties to the even multiple (240 -> 0 but 720 -> 960)
         return math.floor(time_value / quantization_value + 0.5) * quantization_value
 
-    def set_tempo(self, tempo: int) -> None:
+    def set_tempo(self, tempo: int | float) -> None:
         """
         Set or update the tempo for this track.
 
         Args:
-            tempo: Tempo in BPM (beats per minute). Must be a positive integer.
+            tempo: Finite positive tempo in beats per minute. Fractional BPM is supported.
 
         Raises:
-            ValueError: If tempo is not a positive integer.
+            ValueError: If tempo is not a finite positive number.
         """
-        if not isinstance(tempo, int) or tempo <= 0:
-            raise ValueError("Invalid tempo value: tempo must be a positive integer")
-
-        tempo_meta = bpm2tempo(tempo)
+        tempo_meta = bpm2tempo(validate_tempo(tempo))
         self._remove_meta_messages("set_tempo")
         self._track.append(MetaMessage("set_tempo", tempo=tempo_meta))
 

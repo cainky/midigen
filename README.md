@@ -10,6 +10,8 @@ Built on [mido](https://github.com/mido/mido) with a custom Roman numeral analys
 
 > The package is published on PyPI as `midigen-lib` but you import it as `midigen`.
 
+Tempo accepts finite positive integer or fractional BPM values. MIDI stores tempo as microseconds per quarter note, so the serialized value is rounded to the nearest microsecond.
+
 ## Installation
 
 Requires Python 3.10+:

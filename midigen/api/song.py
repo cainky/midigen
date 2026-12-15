@@ -24,6 +24,7 @@ from typing import List
 from midigen.theory.key import Key
 from midigen.composition.section import Section
 from midigen.protocol.instruments import INSTRUMENT_MAP
+from midigen.protocol.tempo import validate_tempo
 
 
 class Song:
@@ -51,9 +52,8 @@ class Song:
         >>> compiler.compile().save("output.mid")
     """
 
-    def __init__(self, tempo: int = 120, key: Key = None):
-        if not isinstance(tempo, int) or isinstance(tempo, bool) or tempo <= 0:
-            raise ValueError(f"Tempo must be a positive integer (BPM), got {tempo!r}")
+    def __init__(self, tempo: int | float = 120, key: Key = None):
+        validate_tempo(tempo)
         if key is not None and not isinstance(key, Key):
             raise ValueError(
                 f"key must be a Key object, e.g. Key('C') or Key('A', 'minor'), got {key!r}"

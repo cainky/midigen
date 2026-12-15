@@ -3,6 +3,7 @@ import os
 from mido import MidiFile
 from midigen.theory.key import Key, VALID_KEYS
 from midigen.protocol.track import Track, _validate_time_signature
+from midigen.protocol.tempo import validate_tempo
 
 
 # Semitones from the relative major's tonic up to the mode's tonic
@@ -27,7 +28,7 @@ _MAJOR_KEY_NAMES = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", 
 class MidiGen(MidiFile):
     def __init__(
         self,
-        tempo: int = 120,
+        tempo: int | float = 120,
         time_signature: Tuple = (4, 4),
         key_signature: Key = None,
     ):
@@ -110,17 +111,15 @@ class MidiGen(MidiFile):
 
         self.active_track_index = track_index
 
-    def set_tempo(self, tempo: int):
+    def set_tempo(self, tempo: int | float):
         """
         Set the tempo for every track, including tracks added later.
         Args:
-            tempo (int): Beats per minute. Must be an integer greater than 0.
+            tempo: Finite positive beats per minute. Fractional BPM is supported.
         Raises:
-            ValueError: If tempo is not an integer or is less than or equal to 0.
+            ValueError: If tempo is not a finite positive number.
         """
-        if not isinstance(tempo, int) or tempo <= 0:
-            raise ValueError("Invalid tempo value: tempo must be a positive integer")
-
+        validate_tempo(tempo)
         self.tempo = tempo
         for track in self.tracks:
             track.set_tempo(tempo)

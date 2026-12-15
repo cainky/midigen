@@ -832,12 +832,12 @@ class TestRound2Composition(unittest.TestCase):
             {"key": "C"},
             {"tempo": 0},
             {"tempo": -5},
-            {"tempo": 120.5},
             {"tempo": True},
         ):
             with self.subTest(**kwargs):
                 with self.assertRaises(ValueError):
                     Song(**kwargs)
+        self.assertEqual(Song(tempo=120.5).tempo, 120.5)
 
     def test_song_and_section_reject_wrong_types_up_front(self):
         # Used to fail only inside compile() / with AttributeError on .strip()
