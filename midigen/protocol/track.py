@@ -15,10 +15,12 @@ if TYPE_CHECKING:
 
 MAX_MIDI_TICKS = 32767  # Maximum value for a 15-bit signed integer
 
-# Event ordering constants for stable sort at same tick
-# Note-on before note-off ensures zero-duration notes are handled correctly
-_EVENT_ORDER_NOTE_ON = 0
-_EVENT_ORDER_NOTE_OFF = 1
+# At the same tick, close held notes before reattacking them. Keep a
+# zero-duration note's own on/off pair ordered so it cannot become stuck.
+_EVENT_ORDER_NOTE_OFF = 0
+_EVENT_ORDER_ZERO_NOTE_ON = 1
+_EVENT_ORDER_ZERO_NOTE_OFF = 2
+_EVENT_ORDER_NOTE_ON = 3
 
 
 class Track:
@@ -78,8 +80,8 @@ class Track:
 
         The compilation process:
         1. Creates note_on and note_off events with absolute times
-        2. Sorts events by time, with note_on before note_off at the same tick
-           (ensures zero-duration notes are handled correctly)
+        2. Sorts events by time, closing held notes before reattacks at the
+           same tick while preserving zero-duration note on/off pairs
         3. Converts absolute times to delta times
         4. Prepends metadata messages (tempo, time signature, key signature)
 
@@ -91,10 +93,14 @@ class Track:
         events: List[Tuple[int, int, str, Note]] = []
 
         for note in self.notes:
-            events.append((note.time, _EVENT_ORDER_NOTE_ON, 'note_on', note))
-            events.append((note.time + note.duration, _EVENT_ORDER_NOTE_OFF, 'note_off', note))
+            if note.duration == 0:
+                events.append((note.time, _EVENT_ORDER_ZERO_NOTE_ON, 'note_on', note))
+                events.append((note.time, _EVENT_ORDER_ZERO_NOTE_OFF, 'note_off', note))
+            else:
+                events.append((note.time, _EVENT_ORDER_NOTE_ON, 'note_on', note))
+                events.append((note.time + note.duration, _EVENT_ORDER_NOTE_OFF, 'note_off', note))
 
-        # Sort by absolute time, then by event order (note_on before note_off at same tick)
+        # Sort by absolute time, then close old notes before new note-ons.
         events.sort(key=lambda x: (x[0], x[1]))
 
         # Create the compiled track starting with metadata

@@ -212,6 +212,36 @@ class TestTrack(unittest.TestCase):
             f"Delta times should be {expected_deltas}, got {actual_deltas}",
         )
 
+    def test_rearticulated_same_pitch_closes_previous_note_first(self):
+        """A touching note must not be cut off by the prior note-off."""
+        pitch = KEY_MAP["C4"]
+        self.track.add_note(Note(pitch, velocity=90, duration=480, time=0))
+        self.track.add_note(Note(pitch, velocity=80, duration=480, time=480))
+
+        events = [
+            (message.type, message.note, message.velocity)
+            for message in self.track.compile()
+            if message.type in ("note_on", "note_off")
+        ]
+
+        self.assertEqual(events, [
+            ("note_on", pitch, 90),
+            ("note_off", pitch, 0),
+            ("note_on", pitch, 80),
+            ("note_off", pitch, 0),
+        ])
+
+    def test_zero_duration_note_still_sends_on_before_off(self):
+        pitch = KEY_MAP["C4"]
+        self.track.add_note(Note(pitch, velocity=64, duration=0, time=0))
+
+        events = [
+            message.type for message in self.track.compile()
+            if message.type in ("note_on", "note_off")
+        ]
+
+        self.assertEqual(events, ["note_on", "note_off"])
+
 
 if __name__ == "__main__":
     unittest.main()

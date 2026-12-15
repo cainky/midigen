@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- MIDI track compilation now sends note-off before a same-tick reattack, so
+  touching notes of the same pitch remain distinct in DAWs and other players.
+  Zero-duration notes retain their own note-on-before-note-off ordering.
+
 ## 1.2.0
 
 ### Fixed
