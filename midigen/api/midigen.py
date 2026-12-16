@@ -94,6 +94,7 @@ class MidiGen(MidiFile):
         if not isinstance(tempo, int) or tempo <= 0:
             raise ValueError("Invalid tempo value: tempo must be a positive integer")
 
+        self.tempo = tempo
         for track in self.tracks:
             track.set_tempo(tempo)
 
@@ -132,6 +133,7 @@ class MidiGen(MidiFile):
         if not isinstance(key, Key):
             raise ValueError("Invalid key signature: must be a Key object")
 
+        self.key_signature = key
         for track in self.tracks:
             track.set_key_signature(key)
 

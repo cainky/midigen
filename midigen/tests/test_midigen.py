@@ -139,6 +139,30 @@ class TestMidigen(unittest.TestCase):
         self.assertEqual(note_on, 120)
         self.assertEqual(note_off - note_on, 480)
 
+    def test_global_settings_apply_to_tracks_added_after_the_update(self):
+        self.midi_gen.set_tempo(91)
+        self.midi_gen.set_key_signature(Key("D", "major"))
+        later_track = self.midi_gen.add_track(channel=2)
+        later_track.add_note(Note(pitch=62, velocity=88, duration=240, time=0))
+
+        self.assertEqual(self.midi_gen.tempo, 91)
+        self.assertEqual(self.midi_gen.key_signature, Key("D", "major"))
+        midi_file = MidiFile(file=BytesIO(self.midi_gen.to_bytes()))
+        self.assertEqual(len(midi_file.tracks), 2)
+        later_track_messages = midi_file.tracks[1]
+        self.assertTrue(any(
+            message.type == "set_tempo" and message.tempo == bpm2tempo(91)
+            for message in later_track_messages
+        ))
+        self.assertTrue(any(
+            message.type == "key_signature" and message.key == "D"
+            for message in later_track_messages
+        ))
+        self.assertEqual(
+            {message.channel for message in later_track_messages if message.type == "note_on"},
+            {2},
+        )
+
     def test_invalid_tempo(self):
         with self.assertRaises(ValueError):
             self.midi_gen.set_tempo(-1)
