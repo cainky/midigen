@@ -236,6 +236,28 @@ class TestTrack(unittest.TestCase):
             ("note_off", pitch, 0),
         ])
 
+    def test_overlapping_same_pitch_note_off_cannot_silence_a_later_reattack(self):
+        pitch = KEY_MAP["C4"]
+        self.track.add_note(Note(pitch, velocity=90, duration=1440, time=0))
+        self.track.add_note(Note(pitch, velocity=80, duration=480, time=480))
+        self.track.add_note(Note(pitch, velocity=70, duration=960, time=1200))
+
+        absolute_tick = 0
+        events = []
+        for message in self.track.compile():
+            absolute_tick += message.time
+            if message.type in ("note_on", "note_off"):
+                events.append((message.type, absolute_tick, message.velocity))
+
+        self.assertEqual(events, [
+            ("note_on", 0, 90),
+            ("note_off", 480, 0),
+            ("note_on", 480, 80),
+            ("note_off", 960, 0),
+            ("note_on", 1200, 70),
+            ("note_off", 2160, 0),
+        ])
+
     def test_zero_duration_note_still_sends_on_before_off(self):
         pitch = KEY_MAP["C4"]
         self.track.add_note(Note(pitch, velocity=64, duration=0, time=0))

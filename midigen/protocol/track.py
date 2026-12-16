@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bisect import bisect_right
 from mido import MidiTrack, Message, MetaMessage, bpm2tempo
 from typing import List, Tuple, TYPE_CHECKING
 
@@ -86,25 +87,48 @@ class Track:
 
         The compilation process:
         1. Creates note_on and note_off events with absolute times
-        2. Sorts events by time, closing held notes before reattacks at the
+        2. Trims a same-pitch held note at its next reattack because MIDI 1.0
+           note-off events cannot identify which overlapping voice to release
+        3. Sorts events by time, closing held notes before reattacks at the
            same tick while preserving zero-duration note on/off pairs
-        3. Converts absolute times to delta times
-        4. Prepends metadata messages (tempo, time signature, key signature)
+        4. Converts absolute times to delta times
+        5. Prepends metadata messages (tempo, time signature, key signature)
 
         Returns:
             A new MidiTrack with properly timed MIDI messages.
         """
+        # Same-pitch note-offs carry no voice identifier in MIDI 1.0. Trim a
+        # held note at the next note-on of that pitch so its later note-off
+        # cannot silence a subsequent reattack.
+        starts_by_pitch = {}
+        for note in self.notes:
+            starts_by_pitch.setdefault(note.pitch, set()).add(note.time)
+        starts_by_pitch = {
+            pitch: sorted(starts) for pitch, starts in starts_by_pitch.items()
+        }
+
         # Collect all note events with absolute times
         # Format: (absolute_time, event_order, event_type, note)
         events: List[Tuple[int, int, str, Note]] = []
 
         for note in self.notes:
+            if note.duration > 0:
+                starts = starts_by_pitch[note.pitch]
+                next_start_index = bisect_right(starts, note.time)
+                end_time = note.time + note.duration
+                if next_start_index < len(starts):
+                    end_time = min(end_time, starts[next_start_index])
+            else:
+                end_time = note.time
+
             if note.duration == 0:
                 events.append((note.time, _EVENT_ORDER_ZERO_NOTE_ON, 'note_on', note))
                 events.append((note.time, _EVENT_ORDER_ZERO_NOTE_OFF, 'note_off', note))
             else:
+                if end_time <= note.time:
+                    continue
                 events.append((note.time, _EVENT_ORDER_NOTE_ON, 'note_on', note))
-                events.append((note.time + note.duration, _EVENT_ORDER_NOTE_OFF, 'note_off', note))
+                events.append((end_time, _EVENT_ORDER_NOTE_OFF, 'note_off', note))
 
         # Sort by absolute time, then close old notes before new note-ons.
         events.sort(key=lambda x: (x[0], x[1]))
